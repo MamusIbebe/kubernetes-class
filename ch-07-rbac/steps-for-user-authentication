@@ -5,14 +5,15 @@ Step 1 - User creating his openssl key and converting it into .csr from his work
 
 Step 2 - User submit his key and csr to CA (on manager)
 
-# scp user.key user.csr login@manager:
+# scp user.key user.csr manager@ip:
 
 Step 3 - Root CA will convert his .csr into .crt and send the .crt back to user
 
+-From Manager Node-
 # openssl x509 -req -in user.csr -CA /etc/kubernetes/pki/ca.crt -CAkey /etc/kubernetes/pki/ca.key \
   -CAcreateserial -out user.crt -days 365
 
-# scp user.crt login@workstation:
+# scp user.crt nodename@workstationip:
 
 Step 4 - Now user will create a .kube directory under his home and copy the config file sent by root CA
 
@@ -24,8 +25,93 @@ Step 5 - User also needs to install kubectl on his workstation
 
 Once this is done root CA will create user credentials on kubernetes manager and limit user to a namespace
 dev, for this example
-
+This will be on the manager node
+--------------------------------
 # kubectl config set-credentials user --client-certificate=user.crt --client-key=user.key
+Create a namespace dev
+#kubectl create ns dev
+Note: ClusterRole does not have a namespace, but RoleBinding  must have a namespace
+go to kubernetes.io > documentation > rbac (https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+# mkdir rbac-role 
+# cd rbac-role/ and vim dev-rbac-roles.yaml and paste
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: dev
+  name: dev-mid
+rules:
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: devops
+  name: devops-mid
+rules:
+- apiGroups: ["apps"] # "" indicates the core API group
+  resources: ["pods"]
+  verbs: ["get", "watch", "list", "create"]
+
+- apiGroups: ["apps"]
+  resources: ["configmaps", "persistentvolumeclaims"]
+  verbs: ["get", "watch", "list", "create", "delete", "update"]
+
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets", "daemonsest" ]
+  verbs: ["get", "watch", "list", "create"]
+
+
+To add more resources and permissions: kubectl api-resources
+                                      =====================    
+#kubectl apply -f rbac-role/ and vim dev-rbac-roles.yaml
+#kubectl -n devops get roles
+# kubectl -n devops describe role devops-mid----- to see the exact permission given to user
+
+Now you have to bind the role (RoleBinding)
+add this to the existing yaml file for rolebinding.
+
+apiVersion: rbac.authorization.k8s.io/v1
+# This role binding allows "jane" to read pods in the "default" namespace.
+# You need to already have a Role named "pod-reader" in that namespace.
+kind: RoleBinding
+metadata:
+  name: dev-mid
+  namespace: devops
+subjects:
+# You can specify more than one "subject"
+- kind: User
+  name: dev-mid # "name" is case sensitive
+  apiGroup: rbac.authorization.k8s.io
+roleRef:
+  # "roleRef" specifies the binding to a Role / ClusterRole
+  kind: Role #this must be Role or ClusterRole
+  name: devops-mid # this must match the name of the Role or ClusterRole you wish to bind to
+  apiGroup: rbac.authorization.k8s.io
+============================================================================================
+#kubectl apply -f dev-rbac-roles.yaml
+#kubectl -n devops get rolebinding.rbac.authorization.k8s.io --- To check 
+#kubectl -n devops describe rolebinding.rbac.authorization.k8s.io devops-mid-bind 
+============================================================================================
+Now Copy .kube/config to home dir
+# cd
+# cd .kube/
+# cp /kube/config ~
+Edit the file's admin privileges and save.
+It should like this
+-------------------
+ name: kubernetes
+contexts:
+- context:
+    cluster: kubernetes
+    user: mamus@kubernetes
+current-context: mamus@kubernetes
+kind: Config
+preferences: {}
+user:
+- name: mamus
+Send it to mamus@10.0.0.199: (gateway)
+chmod 600 ~/config
+You can create a dir and move the config file into it.
+-------------------------------------------------------
 # kubectl config set-context user-context --cluster=kubernetes --namespace=dev --user=user
 
 ######
