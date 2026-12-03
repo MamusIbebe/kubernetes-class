@@ -1,4 +1,4 @@
-# Kubernetes RBAC Lab — Command Cheat Sheet
+# Kubernetes RBAC Lab — Command Cheat Sheet updated 2026
 
 Dec 2, 2026 · @no name for now
 
